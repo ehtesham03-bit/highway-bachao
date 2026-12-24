@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Highway Bachao</title>
+<meta name="claude:search" content="A three-lane car racing game. Steer left and right, accelerate and brake to dodge traffic; one touch ends the run with a crash. Works with on-screen buttons or arrow keys.">
+<style>
+:root{box-sizing:border-box;--bg:#e8eef0;--ink:#14232b;--btn:#ffc83d;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#10222b;--ink:#eef5f6;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#10222b;--ink:#eef5f6;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px;user-select:none;-webkit-user-select:none}
+header{width:100%;max-width:380px;display:flex;justify-content:space-between;font-weight:700}
+#wrap{flex:1;min-height:0;width:100%;display:flex;justify-content:center;position:relative}
+canvas{height:100%;max-width:100%;object-fit:contain}
+#msg{position:absolute;inset:0;margin:auto;width:240px;height:max-content;background:var(--bg);border-radius:12px;padding:16px;text-align:center}
+#msg button{margin-top:10px;width:100%}
+.pad{width:100%;max-width:380px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+button{font:700 16px system-ui,sans-serif;background:var(--btn);color:#14232b;border:0;border-radius:10px;padding:16px 4px;touch-action:none;cursor:pointer}
+button:active{filter:brightness(.85)}
+</style>
+</head>
+<body>
+<header><span id="score">Score 0</span><span id="speed">0 km/h</span><span id="best">Best 0</span></header>
+<div id="wrap">
+<canvas id="c" width="360" height="600"></canvas>
+<div id="msg"><h2 id="title">Highway Bachao</h2><p id="text">Gadiyon se bach kar niklo. Arrow keys ya neeche ke buttons use karo.</p><button id="start">Start game</button></div>
+</div>
+<div class="pad">
+<button id="L" aria-label="Left">◀ Left</button><button id="B" aria-label="Brake">▼</button><button id="A" aria-label="Race">▲</button><button id="R" aria-label="Right">Right ▶</button>
+</div>
+<script>
+const $=id=>document.getElementById(id),x=$('c').getContext('2d');
+const lx=l=>90+l*90, COL=['#3d8bfd','#2fbf71','#b66dff','#f4f4f4'];
+let lane,px,speed,cars,dist,road,free,playing=false,boom=null,gas=false,brake=false,last=0,best=0;
+try{best=+localStorage.getItem('best')||0}catch(e){}
+$('best').textContent='Best '+best;
+function reset(){lane=1;px=lx(1);speed=250;cars=[];dist=0;road=0;free=1;boom=null}
+function start(){reset();playing=true;$('msg').hidden=true}
+// level goes up every 300 points, from 1 to 8
+const level=()=>Math.min(8,1+Math.floor(dist/3000));
+function row(y){
+  // the open lane moves by at most one, so there is always a way through
+  free=Math.max(0,Math.min(2,free+Math.floor(Math.random()*3)-1));
+  const o=[0,1,2].filter(l=>l!==free).sort(()=>Math.random()-.5);
+  o.slice(0,Math.random()<.23+.08*level()?2:1).forEach(l=>cars.push({l,y,c:COL[Math.random()*4|0]}));
+}
+function car(cx,y,c){
+  x.fillStyle='#111';for(const dx of[-27,19])for(const dy of[10,54])x.fillRect(cx+dx,y+dy,8,18);
+  x.fillStyle=c;x.beginPath();x.roundRect(cx-23,y,46,82,12);x.fill();
+  x.fillStyle='#14232b';x.fillRect(cx-17,y+20,34,16);x.fillRect(cx-17,y+56,34,11);
+}
+function crash(){
+  playing=false;boom={t:0};
+  const s=Math.floor(dist/10);
+  if(s>best){best=s;try{localStorage.setItem('best',s)}catch(e){}}
+  $('best').textContent='Best '+best;
+  setTimeout(()=>{$('title').textContent='Crash';$('text').textContent='Aapka score: '+s;$('start').textContent='Play again';$('msg').hidden=false},1200);
+}
+function tick(t){
+  const d=Math.min((t-last)/1000,.04);last=t;
+  if(playing){
+    speed+=(gas?220:brake?-380:0)*d;speed=Math.max(200+50*level(),Math.min(700,speed));
+    dist+=speed*d;road=(road+speed*d)%60;
+    const step=20*60*d*.7,target=lx(lane);
+    px+=Math.max(-step,Math.min(step,target-px));
+    cars.forEach(c=>c.y+=(speed-120)*d);
+    cars=cars.filter(c=>c.y<620);
+    const top=Math.min(600,...cars.map(c=>c.y));
+    if(top>200)row(Math.min(top-(310-10*level()),-90));
+    if(cars.some(c=>Math.abs(lx(c.l)-px)<48&&c.y<562&&c.y+82>480))crash();
+    $('score').textContent='Score '+Math.floor(dist/10)+', Level '+level();
+    $('speed').textContent=Math.round(speed/3)+' km/h';
+  }
+  x.fillStyle='#3f7d4a';x.fillRect(0,0,360,600);
+  x.fillStyle='#4a5258';x.fillRect(45,0,270,600);
+  x.fillStyle='#fff';x.fillRect(45,0,4,600);x.fillRect(311,0,4,600);
+  for(let y=road-60;y<600;y+=60){x.fillRect(133,y,4,30);x.fillRect(223,y,4,30)}
+  cars.forEach(c=>car(lx(c.l),c.y,c.c));
+  if(boom){
+    boom.t+=d;const k=Math.min(boom.t*3,1);
+    // the car spins, then sparks and smoke fly out
+    x.save();x.translate(px,521);x.rotate(k*.7);car(0,-41,'#e5383b');x.restore();
+    for(let i=0;i<14;i++){
+      const a=i*2.4,q=k*(35+i*4);
+      x.fillStyle=['#ffe066','#ff8c1a','#e5383b','#777'][i%4];
+      x.beginPath();x.arc(px+Math.cos(a)*q,500+Math.sin(a)*q,i%4===3?14:6,0,7);x.fill();
+    }
+    x.font='bold 56px system-ui';x.textAlign='center';x.lineWidth=8;x.strokeStyle='#14232b';x.fillStyle='#fff';
+    x.strokeText('Crash',180,130);x.fillText('Crash',180,130);
+  }else car(px||180,480,'#e5383b');
+  requestAnimationFrame(tick);
+}
+const left=()=>lane=Math.max(0,lane-1),right=()=>lane=Math.min(2,lane+1);
+function bind(id,down,up){const b=$(id);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);down()};b.onpointerup=b.onpointercancel=up||null}
+bind('L',()=>playing&&left());bind('R',()=>playing&&right());
+bind('A',()=>gas=true,()=>gas=false);bind('B',()=>brake=true,()=>brake=false);
+onkeydown=e=>{
+  if(e.key.startsWith('Arrow'))e.preventDefault();
+  if(!playing)return;
+  if(e.key==='ArrowLeft'&&!e.repeat)left();
+  if(e.key==='ArrowRight'&&!e.repeat)right();
+  if(e.key==='ArrowUp')gas=true;
+  if(e.key==='ArrowDown')brake=true;
+};
+onkeyup=e=>{if(e.key==='ArrowUp')gas=false;if(e.key==='ArrowDown')brake=false};
+$('start').onclick=start;
+reset();requestAnimationFrame(tick);
+</script>
+</body>
+</html>
